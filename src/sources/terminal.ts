@@ -2,7 +2,7 @@
 import type { Source, OnMessage } from '../types'
 
 export const createTerminalSource = (port = 3333): Source => {
-  let server: ReturnType<typeof Bun.listen> | null = null
+  let server: { stop: (closeActiveConnections?: boolean) => void } | null = null
   let activeSocket: { write: (data: string) => void; end: () => void } | null = null
   let onMessageCb: OnMessage | null = null
   let nextId = 1
