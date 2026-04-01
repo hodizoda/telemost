@@ -71,7 +71,7 @@ describe('routeReply', () => {
     const result = await routeReply(sources, 'test', '5', 'hello')
 
     expect(result.isError).toBeUndefined()
-    expect(captured).toEqual({ replyId: '5', text: 'hello' })
+    expect(captured!).toEqual({ replyId: '5', text: 'hello' })
   })
 
   test('returns error for unknown source', async () => {
