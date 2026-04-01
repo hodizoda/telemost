@@ -1,6 +1,6 @@
 // src/channel.test.ts
 import { describe, test, expect } from 'bun:test'
-import { buildMeta, routeReply } from './channel'
+import { buildMeta, routeReply, startSources, stopSources } from './channel'
 import type { Source, OnMessage } from './types'
 
 describe('buildMeta', () => {
@@ -115,5 +115,92 @@ describe('routeReply', () => {
 
     expect(result.isError).toBe(true)
     expect(result.content[0].text).toBe('Connection dropped')
+  })
+})
+
+describe('startSources', () => {
+  test('starts all sources sequentially', async () => {
+    const order: string[] = []
+    const makeSource = (name: string): Source => ({
+      name,
+      start: async () => { order.push(name) },
+      stop: async () => {},
+    })
+
+    const sources = [makeSource('a'), makeSource('b'), makeSource('c')]
+    await startSources(sources, () => async () => {})
+
+    expect(order).toEqual(['a', 'b', 'c'])
+  })
+
+  test('rolls back started sources on failure', async () => {
+    const stopped: string[] = []
+    const sources: Source[] = [
+      {
+        name: 'ok1',
+        start: async () => {},
+        stop: async () => { stopped.push('ok1') },
+      },
+      {
+        name: 'ok2',
+        start: async () => {},
+        stop: async () => { stopped.push('ok2') },
+      },
+      {
+        name: 'fails',
+        start: async () => { throw new Error('boom') },
+        stop: async () => { stopped.push('fails') },
+      },
+    ]
+
+    await expect(startSources(sources, () => async () => {})).rejects.toThrow('boom')
+
+    // ok1 and ok2 should be stopped, 'fails' was never started
+    expect(stopped).toContain('ok1')
+    expect(stopped).toContain('ok2')
+    expect(stopped).not.toContain('fails')
+  })
+
+  test('passes per-source callback from factory', async () => {
+    let capturedCb: any = null
+    const source: Source = {
+      name: 'test',
+      start: async (onMessage) => { capturedCb = onMessage },
+      stop: async () => {},
+    }
+
+    const handler: OnMessage = async () => {}
+    await startSources([source], () => handler)
+
+    expect(capturedCb).toBe(handler)
+  })
+})
+
+describe('stopSources', () => {
+  test('stops all sources in parallel, swallows errors', async () => {
+    const stopped: string[] = []
+    const sources: Source[] = [
+      {
+        name: 'a',
+        start: async () => {},
+        stop: async () => { stopped.push('a') },
+      },
+      {
+        name: 'b',
+        start: async () => {},
+        stop: async () => { throw new Error('stop failed') },
+      },
+      {
+        name: 'c',
+        start: async () => {},
+        stop: async () => { stopped.push('c') },
+      },
+    ]
+
+    // Should not throw even though source 'b' fails
+    await stopSources(sources)
+
+    expect(stopped).toContain('a')
+    expect(stopped).toContain('c')
   })
 })

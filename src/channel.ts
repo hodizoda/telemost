@@ -35,3 +35,23 @@ export const routeReply = async (
     return { isError: true, content: [{ type: 'text', text: message }] }
   }
 }
+
+export const startSources = async (
+  sources: Source[],
+  makeCallback: (source: Source) => OnMessage,
+): Promise<void> => {
+  const started: Source[] = []
+  for (const source of sources) {
+    try {
+      await source.start(makeCallback(source))
+      started.push(source)
+    } catch (err) {
+      await stopSources(started)
+      throw err
+    }
+  }
+}
+
+export const stopSources = async (sources: Source[]): Promise<void> => {
+  await Promise.allSettled(sources.map(s => s.stop()))
+}
